@@ -39,6 +39,10 @@ The highlighter:
 - shows a small triangle indicator in the bottom-right corner of each component,
 - displays the component's class name and `id` (when present) on hover.
 
+The indicator needs a positioned root element. A root with no `position` of its own gets `position: relative` from the stylesheet. The rule has a specificity of 0, so a `position` that your application sets (inline, by class, or by id) wins. A `fixed`, `absolute` or `sticky` root keeps its layout.
+
+This is the behavior of Funicular 0.6.0 or later. An earlier stylesheet forces `position: relative` on each root and breaks such a layout. The stylesheet is a copy in your application, so run `bin/rails funicular:install:debug_assets` again after you update the gem.
+
 Set `Funicular.debug_color = nil` to disable it. The value is exported to the browser as `window.FUNICULAR_DEBUG_COLOR`, which the highlighter script reads.
 
 ## Chrome DevTools extension

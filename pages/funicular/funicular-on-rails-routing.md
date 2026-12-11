@@ -145,7 +145,7 @@ Notes:
 - Layouts need Funicular 0.5.2 or later.
 - `outlet` returns `nil` when the component is not in the current layout chain, so a layout renders nothing at that spot elsewhere.
 - Navigation guards (see below) and the `beforeunload` listener consult the page, not the layout.
-- A page under a layout can redirect from `component_mounted` in the usual way. The router remounts the chain when the redirect arrives during a layout re-render.
+- A page under a layout can redirect from `component_mounted` in the usual way. With Funicular 0.6.0 or later, the router keeps the mounted chain for such a redirect, as for any other navigation. An earlier version remounts the chain when the redirect arrives during a layout re-render.
 - Server-side rendering renders the page without its layouts, and the client does not hydrate into a layout. See [SSR & Hydration](/funicular-on-rails-ssr#current-limitations-v1).
 
 ### Programmatic navigation

@@ -124,6 +124,10 @@ entries:
       url: "/funicular-on-rails-debugging"
       output: web, pdf
       type: homepage
+    - title: Differences from CRuby
+      url: "/funicular-on-rails-cruby-differences"
+      output: web, pdf
+      type: homepage
     - title: Testing
       url: "/funicular-on-rails-testing"
       output: web, pdf

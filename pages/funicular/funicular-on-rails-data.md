@@ -83,6 +83,8 @@ class PostListComponent < Funicular::Component
 end
 ```
 
+This component shows an empty list until the response arrives. For a loading state and an error state, use [Suspense](#suspense-for-loading-states) for the first load.
+
 Attributes come back as methods: `post.id`, `post.title`, `post.created_at`.
 Create, update, and delete look just like Rails:
 
@@ -165,6 +167,23 @@ Where two routes lead to the same action, the first one in `routes.rb` wins. A m
 **Nested routes.** A path placeholder fills from the call. `Comment.all(post_id: 3)` requests `/posts/3/comments` and sends the other params as the query string. `Comment.create(post_id: 3, body: "...")` posts there. `Comment.find(7, post_id: 3)` and `Comment.destroy(7, post_id: 3)` take the parent as a keyword. The instance methods fill the path from the record's attributes. One unfilled placeholder takes the id, whatever the route calls it, so `resources :pages, param: :slug` works with `Page.find("hello")`. A placeholder that stays empty raises `ArgumentError` instead of sending a literal `:post_id`.
 
 **Beyond the five.** `all(endpoint_name: "published")` and `create(attrs, endpoint_name: "publish")` reach collection and member routes, like `find(endpoint_name:)`.
+
+Declare the route in `routes.rb`, and the endpoint has the name of the action:
+
+```ruby
+# config/routes.rb
+resources :posts do
+  get :published, on: :collection   # GET /posts/published
+  get :avatar, on: :member          # GET /posts/:id/avatar
+end
+```
+
+```ruby
+Post.all(endpoint_name: "published") { |posts, error| ... }
+Post.find(3, endpoint_name: "avatar") { |post, error| ... }
+```
+
+The controller needs the two actions (`published` and `avatar`). The endpoint name is the action name as a String.
 
 **Escape hatches.** Every keyword of `Schema.build` steps around the convention:
 

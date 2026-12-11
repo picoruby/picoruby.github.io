@@ -82,25 +82,44 @@ class TodoListComponent < Funicular::Component
 end
 ```
 
-Embed a child with `component(ChildClass, key: value, ...)`. Here the parent owns the list state and passes `method(:handle_delete)` down; the child invokes it with `props[:on_delete].call(...)`. This "state lives in the parent, children report up" pattern is how siblings coordinate too: lift the shared state to the nearest common parent.
+Embed a child with `component(ChildClass, name: value, ...)`. Each keyword is one prop. Here the parent owns the list state and passes `method(:handle_delete)` down; the child invokes it with `props[:on_delete].call(...)`. This "state lives in the parent, children report up" pattern is how siblings coordinate too: lift the shared state to the nearest common parent.
+
+Two keywords are not ordinary props: `key:` and `preserve:`. See [Child components](#child-components) for them, and for the reason to pass `method(:handle_delete)` and not a lambda.
 
 ## Reference
 
 ### The tag DSL
 
-Common HTML elements (`div`, `span`, `h1`..`h6`, `ul`, `li`, `form`, `input`, `button`, `table`, `img`, and so on) are methods on every component. For any element outside that list --- semantic tags like `main` or `figure`, or custom elements --- use the generic `tag`:
+Common HTML elements are methods on every component. This is the full list:
+
+| Group | Tags |
+|---|---|
+| Blocks | `div` `p` `pre` `blockquote` `br` `hr` |
+| Headings | `h1` `h2` `h3` `h4` `h5` `h6` |
+| Inline text | `span` `a` `b` `i` `em` `strong` `small` `mark` `sub` `sup` `data` |
+| Lists | `ul` `ol` `li` `dl` `dt` `dd` |
+| Tables | `table` `thead` `tbody` `tfoot` `tr` `th` `td` |
+| Forms | `form` `input` `textarea` `button` `select` `option` `optgroup` `datalist` `fieldset` `label` |
+| Sections | `header` `footer` `nav` `section` `article` `aside` |
+| Media | `img` `picture` `figure` `figcaption` `video` `audio` `canvas` `iframe` |
+
+Funicular 0.6.0 added these tags: `b`, `i`, `em`, `strong`, `small`, `mark`, `sub`, `sup`, `pre`, `blockquote`, `figure`, `figcaption`, `picture`, `dl`, `dt`, `dd`, `fieldset`, `optgroup`, `datalist`, `tfoot` and `iframe`. An earlier version needs `tag` for them.
+
+For an element that is not in the list, use the generic `tag`. Examples are `main`, `details`, `summary`, `code`, `time`, `dialog` and custom elements:
 
 ```ruby
 def render
   tag(:main, class: "content") do
-    tag(:figure) do
-      img(src: "/photo.png")
-      tag(:figcaption) { "A caption" }
+    tag(:details) do
+      tag(:summary) { "More" }
+      p { "The hidden part." }
     end
     tag("my-widget", data_id: 42)
   end
 end
 ```
+
+These names are not in the list on purpose. An application often has a method with such a name (`summary`, `details`, `code`), and a tag name is reserved.
 
 If you use an off-list tag often, promote it to a bareword by defining a plain method, typically on a shared base class:
 
@@ -157,12 +176,79 @@ Prefer flat, normalized, descriptively named state over deep nesting.
 
 ```
 new(props) -> initialize_state -> render -> component_mounted
-   -> [state changes -> render] ...
+   -> [state changes -> component_will_update -> render -> component_updated] ...
    -> component_unmounted
 ```
 
 - `component_mounted` runs after the component is inserted into the DOM --- the place to start subscriptions, load data, or focus an element.
+- `component_will_update` runs before each render that `patch` starts.
+- `component_updated` runs after each render that `patch` starts. The DOM is up to date then.
 - `component_unmounted` runs just before removal --- the place to clean up (unsubscribe, clear timers). Always pair setup in `mounted` with teardown in `unmounted`.
+
+Use these exact names. Funicular ignores a method with another name, for example the React name `componentDidMount`.
+
+### `patch` in a lifecycle hook
+
+The rules in this section are for Funicular 0.6.0 or later. An earlier version ignores a `patch` that arrives during an update.
+
+A hook can call `patch`. Funicular merges the state at once and renders one more time after the hooks. Give such a `patch` a condition:
+
+```ruby
+def component_updated
+  width = refs[:box][:offsetWidth].to_i
+  patch(width: width) unless state[:width] == width
+end
+```
+
+Without the condition, each render starts the next one. Funicular stops after 50 renders in a row and raises `Funicular::UpdateLoopError`. The message names the component and the keys of the last `patch`.
+
+A hook can also wait. A child that loads its data in `component_mounted` waits for the response. The parent is not in an update at that time. A `patch` on the parent from an event handler renders at once.
+
+`updating?` is true from `component_will_update` to the end of the DOM update. It is false in `component_updated` and in the `component_mounted` of a new child.
+
+### Child components
+
+When a parent renders again, Funicular decides for each child if it is the same child as before. The same child keeps its instance and its state. A new child starts with `initialize_state` and runs `component_mounted` again.
+
+| What changed for the child | Without `preserve` | With `preserve: true` |
+|---|---|---|
+| The component class | New child | New child |
+| A data prop (a String, a number, a Hash, a model) | New child | Same child, renders again |
+| Only a lambda or a Proc prop | Same child, renders again | Same child, renders again |
+| Nothing | Same child, no render | Same child, no render |
+
+A lambda that you write in `render` is a new object in each render. Funicular 0.6.0 or later does not make a new child for that reason. An earlier version makes a new child in each render of the parent, so the child loses its state.
+
+**Pass `method(:name)` for a callback.** `method(:handle_delete)` is equal in each render, so the child does not render again. A lambda works too, but the child renders again each time the parent renders:
+
+```ruby
+component(TodoItemComponent, todo: todo, on_delete: method(:handle_delete))  # no extra render
+component(TodoItemComponent, todo: todo, on_delete: ->(id) { remove(id) })   # renders again each time
+```
+
+**Use `preserve: true` to keep the state of a child when its data changes.** An editor that keeps its cursor and its draft is an example:
+
+```ruby
+component(EditorComponent, document: state[:document], preserve: true)
+```
+
+The child gets the new props and renders again. It does not run `initialize_state` or `component_mounted` again, so read the new data from `props` in `render`.
+
+**Use `key:` for the children of a list.** A key tells Funicular which child is which when the list changes its order or its length. Funicular does not pass `key:` to the child as a prop:
+
+```ruby
+state[:todos].each do |todo|
+  component(TodoItemComponent, key: todo[:id], todo: todo, on_delete: method(:handle_delete))
+end
+```
+
+A child with another key is a new child. To start a child again on purpose, change its key:
+
+```ruby
+component(WizardComponent, key: state[:attempt])
+```
+
+`key:` also works on a plain element, for example `li(key: todo[:id])`.
 
 ### Refs
 
