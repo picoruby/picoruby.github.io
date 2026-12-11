@@ -142,9 +142,84 @@ That is the whole extension mechanism: a tag is just a method, so extending the 
 
 Three rules to know:
 
-- **Tag names are reserved.** Defining a method named after a built-in tag or DSL helper (`label`, `select`, `form_for`, ...) raises `Funicular::DSLCollisionError` at class-definition time, so a typo cannot silently break a tag. If you really need the name, declare `allow_dsl_override :label` and emit the element with `tag(:label, ...)`.
+- **Tag names are reserved.** Defining a method named after a built-in tag or DSL helper (`label`, `select`, `data`, `form_for`, ...) raises `Funicular::DSLCollisionError` at class-definition time, so a typo cannot silently break a tag. If you really need the name, declare `allow_dsl_override :label` and emit the element with `tag(:label, ...)`. `data` is the usual surprise: it is the tag of the `<data>` element. The helpers `svg`, `svg_tag` and `text_node` are reserved from Funicular 0.6.0.
 - **`p` builds a `<p>` element.** Debug-print with `puts value.inspect` inside components. Calling `p` with anything other than an attributes Hash raises with a hint.
 - **A local variable shadows the paren-less call form.** After `option = ...`, a bare `option { ... }` refers to the variable (plain Ruby scoping); write `option()` or rename the local.
+
+### What a block draws
+
+A block of a tag has two forms. It makes elements, or it gives one value as the text:
+
+```ruby
+div do
+  h1 { "Title" }           # the block gives a String: the text of the h1
+  span { state[:count] }   # a number is text too
+end
+```
+
+When a block makes no element, its value is the content. These values are drawn:
+
+- a String
+- an Integer or a Float
+- a component class
+- an Array of these (the `children` of a component, a `map` to Strings)
+
+Funicular 0.6.0 or later does not draw another value. Examples are `true`, a Symbol, a Hash, and the Array that `each` returns when it made no element. An earlier version draws the `to_s` text of such a value. In that version, put `nil` on the last line of the block.
+
+When a block makes an element, Funicular does not look at the value of the block. A String after an element is not drawn:
+
+```ruby
+p do
+  strong { "Note" }
+  " read this first"     # not drawn
+end
+```
+
+In development, Funicular 0.6.0 writes a message to the console for such a String, one time for each component class. Use `text_node` to put text beside an element:
+
+```ruby
+p do
+  strong { "Note" }
+  text_node " read this first"
+end
+```
+
+`text_node` needs Funicular 0.6.0 or later. In an earlier version, put the text in a `span`.
+
+**`render` returns the root element.** The value of the last expression of `render` is the root. When that value is `nil`, the component draws nothing, and Funicular raises no error. This is the way to draw nothing on purpose:
+
+```ruby
+def render
+  return nil unless state[:open]
+
+  div(class: "panel") { "..." }
+end
+```
+
+A `return` with no value, or an `if` with no `else` on the last line, gives `nil` in the same way. If a component shows nothing and the console has no error, look at the value that `render` returns.
+
+### SVG
+
+Make an `<svg>` element with `svg`. The block takes a builder. Each method of the builder makes an SVG element with that name:
+
+```ruby
+def render
+  svg(viewBox: "0 0 100 40", width: 200) do |s|
+    s.rect(x: 0, y: 0, width: 100, height: 40, fill: "#eee")
+    s.g(transform: "translate(10 25)") do
+      s.text(x: 0, y: 0) { "Label" }
+      s.line(x1: 0, y1: 4, x2: 80, y2: 4, stroke: "black")
+    end
+  end
+end
+```
+
+- The element names are on the builder and not on the component. An application method with the name `text`, `line` or `path` does not collide with them.
+- For HTML in an SVG, use `s.foreignObject`. In its block, the usual tag methods make HTML elements.
+- For a component that has an SVG element as its root, use `svg_tag`: `svg_tag(:g) { |s| s.rect(height: props[:value]) }`. The parent puts that component in the block of its `svg`.
+- `tag(:svg)` raises `ArgumentError`. It makes an HTML element, and a browser does not draw that element. A tag method directly in the block of `svg` raises for the same reason.
+
+`svg` and `svg_tag` need Funicular 0.6.0 or later. An earlier version has no way to make an SVG element that the browser draws.
 
 ### Event handlers
 
@@ -159,6 +234,23 @@ button(onclick: ->(e) { puts e.target[:value].inspect }) { "Proc with event" }
 
 With a Symbol or Method, the event object is passed automatically. With a Proc, receive it only if you declare the parameter. Use a Symbol for ordinary handlers, `method(:name)` when handing a callback to a child, and a lambda for short inline logic or to capture a value at render time.
 
+**An element in an element with a handler.** A click on a button in a table row is also a click on the row. If the row has an `onclick`, the two handlers run. To keep the click from the row, set `stop_propagation: true` on the inner element:
+
+```ruby
+tr(onclick: -> { open(row) }) do
+  td { row[:name] }
+  td do
+    button(onclick: -> { remove(row) }, stop_propagation: true) { "Delete" }
+  end
+end
+```
+
+- `true` stops each event that the element has a handler for. A Symbol or an Array names the events: `stop_propagation: :click`.
+- `event.stopPropagation` in a handler does not work. A handler runs as a task after the browser has sent the event to the ancestors.
+- `link_to` and `button_to` stop their click without this option. See [Routing & Navigation](/funicular-on-rails-routing#link_to-navigation-vs-action).
+
+`stop_propagation:` needs Funicular 0.6.0 or later.
+
 ### State
 
 - Define initial state in `initialize_state` (returns a Hash).
@@ -171,6 +263,16 @@ patch(user: state[:user].merge(profile: state[:user][:profile].merge(name: new_n
 ```
 
 Prefer flat, normalized, descriptively named state over deep nesting.
+
+**Only `patch` starts a render.** An instance variable is not state. A change of `@rows` does not render the component, and a value that `component_mounted` puts in an instance variable is not in the first render: `render` ran before the hook. Put the data that the page shows in state:
+
+```ruby
+def component_mounted
+  Post.all { |posts, error| patch(posts: posts) unless error }   # renders
+end
+```
+
+Use an instance variable for a value that must not start a render, for example a dirty flag or a timer id.
 
 ### Lifecycle hooks
 
@@ -186,6 +288,19 @@ new(props) -> initialize_state -> render -> component_mounted
 - `component_unmounted` runs just before removal --- the place to clean up (unsubscribe, clear timers). Always pair setup in `mounted` with teardown in `unmounted`.
 
 Use these exact names. Funicular ignores a method with another name, for example the React name `componentDidMount`.
+
+`component_updated` can take the props and the state of the render before (Funicular 0.6.0 or later). Use them to act only when a value changed:
+
+```ruby
+def component_updated(prev_props, prev_state)
+  load_rows unless prev_props[:tab] == props[:tab]
+end
+```
+
+- `prev_state` is a Hash: read it with `prev_state[:name]`.
+- The hook can take `prev_props` alone.
+- A hook with no parameter stays valid.
+- The hook also runs for a child that its parent keeps and renders with new props.
 
 ### `patch` in a lifecycle hook
 

@@ -151,27 +151,60 @@ class ChartComponent < Funicular::Component
 end
 ```
 
-Always target the library at a `ref`, not a class/id selector (which can conflict), keep business logic in Ruby, and re-sync the library from `component_updated(prev_state)` only when the relevant data changed.
+Always target the library at a `ref`, not a class/id selector (which can conflict), keep business logic in Ruby, and re-sync the library from `component_updated(prev_props, prev_state)` only when the relevant data changed. The two parameters need Funicular 0.6.0 or later.
 
 ### File uploads
 
-`Funicular::FileUpload` wraps the file-input plumbing:
+A file that the user selects is a JavaScript `File`. Read it from the `change` event of the input:
 
 ```ruby
-def component_mounted
-  Funicular::FileUpload.mount
-end
-
 def handle_file_select(event)
   file = event.target[:files][0]
   return unless file
-  Funicular::FileUpload.upload(file) do |result|
-    result[:error] ? patch(error: result[:error]) : patch(image_url: result[:url])
+  patch(file_name: file[:name].to_s)
+  @file = file
+end
+
+def render
+  input(type: "file", onchange: :handle_file_select)
+end
+```
+
+**Send the file.** With Funicular 0.6.0 or later, give the file to `Funicular::HTTP` in `form:`. The request is a multipart request, and Rails reads the file from `params` as usual:
+
+```ruby
+Funicular::HTTP.post('/api/avatars', form: { name: "Me", avatar: @file }) do |response|
+  if response.error?
+    patch(error: response.error_message)
+  else
+    patch(image_url: response.data["url"])
   end
 end
 ```
 
-For multipart submissions that mix a file with form fields (e.g. an avatar plus a display name), `Funicular::FileUpload` also supports FormData uploads --- see the demo's settings component.
+`Funicular::FileUpload.upload_with_formdata` does the same request and gives the body of the response to its block:
+
+```ruby
+Funicular::FileUpload.upload_with_formdata(
+  '/api/avatars', fields: { name: "Me" }, file_field: "avatar", file: @file, method: "POST"
+) do |result|
+  result["error"] ? patch(error: result["error"]) : patch(image_url: result["url"])
+end
+```
+
+The default `method:` is `"PATCH"`. `Funicular::FileUpload.mount` does nothing in Funicular 0.6.0, and a call is not necessary. In an earlier version, call it one time before `upload_with_formdata`. That version stops the wait after 10 seconds and does not call the block for a slow upload.
+
+**Read the file in Ruby.** No upload is necessary to read a file:
+
+```ruby
+bytes = @file.to_binary          # a binary String with the bytes of the file
+text  = @file.text.await.to_s    # the content as text
+name  = @file[:name].to_s
+size  = @file[:size].to_i
+type  = @file[:type].to_s        # the MIME type
+```
+
+`to_binary` and `await` wait for the browser, as a model call does. `Base64.encode64(bytes)` makes Base64 from the bytes. For a preview of an image, `JS.global[:URL].createObjectURL(@file)` gives an address for `img(src: ...)`.
 
 ## In the demo
 

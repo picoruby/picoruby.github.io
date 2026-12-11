@@ -396,6 +396,13 @@ models and apps without the local database keep the unconditional GET.
 When a representation depends on who is asking, add `etag { current_user&.id }`
 to the controller so two users never share an ETag.
 
+**One id is one resource.** The replica has one row for each id, and all responses write to that row. A row must have the same value of an attribute in every response that carries it. A summary in `index` and a detail in `show` are correct: each response fills the attributes that it carries. A response whose content changes with the query is not correct. An example is a singular resource `GET /board?tab=a` and `GET /board?tab=b` that both answer with `id: 1`. `Model.local` and `watch` read what the last response wrote. There are two ways out:
+
+- Give each content an id of its own, for example `"board:a"` and `"board:b"`.
+- Declare `storage :ephemeral` for that model. It has no replica rows.
+
+**A 304 and the shared row.** A 304 is answered from the rows, and another response can write a row in the meantime: another path, a `create` or an `update`. With Funicular 0.6.0 or later, a write that puts another value where the row had one ends every remembered `ETag` of that table. The next GET of each path is unconditional and gets the body. A `NULL` that gets a value does not end them. An earlier version answers the 304 with what the other response wrote.
+
 > **Breaking change vs Funicular <= 0.4**: every REST callback is now
 > uniformly `(result, error)`. `update` and `destroy` used to yield
 > `(true/false, data_or_error)`; callsites reading the first argument as a

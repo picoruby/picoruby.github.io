@@ -209,6 +209,17 @@ These files are **not** loaded by Rails autoloading --- they are compiled to mru
 3. `app/funicular/components/**/*.rb` (alphabetically)
 4. `app/funicular/initializer.rb` and `app/funicular/*_initializer.rb`
 
+"Alphabetically" is the order of the full paths, so `components/docs/panel.rb` comes before `components/requests/request_panel.rb`.
+
+Funicular 0.6.0 or later makes one change to that order. A file comes after the files that define what its classes need when they load:
+
+- the superclass (`class Panel < RequestPanel`)
+- a module in an `include`, `extend` or `prepend` of the class body
+
+Thus a class can inherit from a class in another directory. The change stays in each of the first three groups: a model does not move behind a component. A constant in a method body needs no order, because the method reads it when it runs.
+
+An earlier version uses the order of the paths only. There, a class that inherits from a class in a later path raises `NameError` in the browser. Give the superclass a path that comes first.
+
 `initializer.rb` is loaded last. Use it to load schemas, define routes, and start the app:
 
 ```ruby

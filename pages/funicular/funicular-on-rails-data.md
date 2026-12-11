@@ -25,7 +25,7 @@ There is also a fourth, optional layer: an in-browser SQLite database that mirro
 
 ## Tutorial: a model-backed list and detail
 
-Define a model and tell it which schema endpoint describes it. Schemas load once at startup, before the app mounts:
+Define a model and tell it which schema endpoint describes it. Schemas load once at startup, before the app mounts. Funicular 0.6.0 or later sends the schema requests together, and the block runs after all of them are loaded. An earlier version sends them one after another:
 
 ```ruby
 # app/funicular/models/post.rb
@@ -145,6 +145,16 @@ post.destroy                      { |ok, error| ... }    # ok = true on success
 post.reload                       { |post, error| ... }
 ```
 
+The query parameters of `all` and `find` follow the Rails parameter names (Funicular 0.6.0 or later):
+
+| Ruby value | Query string | Rails `params` |
+|---|---|---|
+| `Post.all(ids: [1, 2])` | `ids[]=1&ids[]=2` | `{ ids: ["1", "2"] }` |
+| `Post.all(f: { status: "done" })` | `f[status]=done` | `{ f: { status: "done" } }` |
+| `Post.all(q: nil)` | (not sent) | |
+
+An earlier version writes an Array as `ids=1&ids=2`, and Rails reads only the last value. It writes a Hash as its `inspect` text.
+
 `create`/`update` run client-side validations first and skip the request when the model is invalid (see [Forms & Validation](/funicular-on-rails-forms)).
 
 The `error` a callback receives is a String for most failures. When the server renders `{ errors: record.errors }` with status 422, it is a `Funicular::Model::Errors` instead, and the same object is on `record.errors`. `error.to_s` joins the full messages, so `"#{error}"` works for both. See [Forms & Validation](/funicular-on-rails-forms#server-side-validation-errors).
@@ -221,6 +231,28 @@ Funicular::HTTP.post('/api/posts', { title: "Hi" }) { |response| ... }
 ```
 
 Prefer Models for standard CRUD; reach for `HTTP` only when there is no model.
+
+**When `error?` is true.** There are two cases:
+
+- The status is not 2xx.
+- The body is a JSON object with something under `"error"` or `"errors"`.
+
+With Funicular 0.6.0 or later, an empty value is no error: `nil`, `false`, `""`, `[]` and `{}`. A record that has an attribute with the name `errors` and the value `[]` is a success. `error?` returns `true` or `false`. In an earlier version, such a record is a failure, because an empty Array is true in Ruby. Do not give an attribute of a resource the name `error` or `errors` if the application must run on an earlier version.
+
+**A multipart body.** `post`, `patch` and `put` take `form:` (Funicular 0.6.0 or later). Use it to send a file:
+
+```ruby
+file = event.target[:files][0]
+Funicular::HTTP.post('/api/documents', form: { title: "Plan", file: file }) do |response|
+  patch(error: response.error_message) if response.error?
+end
+```
+
+The keys follow the Rails parameter names: a Hash value makes `doc[title]`, and an Array value makes `tags[]`. Funicular does not send a `nil` value. The bytes of the file stay in JavaScript, so a large file does not become a Ruby String. See [File uploads](/funicular-on-rails-styling#file-uploads) for how to read a file in Ruby.
+
+**The console line for an error status.** The browser writes `Failed to load resource` to the console for each response with a status of 400 or more. The browser writes this line, not Funicular, and a page cannot stop it. The line is there also when your code handles the error.
+
+**Large responses.** The runtime of Funicular 0.5 has a limit of 1 MiB for one String, and a response body is a String. A larger body stops the application there. The runtime of Funicular 0.6.0 has no such limit.
 
 ### Response cache
 

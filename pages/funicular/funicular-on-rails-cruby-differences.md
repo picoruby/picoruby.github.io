@@ -86,6 +86,32 @@ The core classes have fewer methods than in CRuby. When a method is missing, the
 
 The runtime of Funicular 0.6.0 has more `Enumerable` and `Array` methods than the runtime of 0.5. Examples are `count`, `sum`, `sort_by`, `group_by`, `none?`, `find_index`, `flat_map`, `each_slice` and `zip`.
 
+This table shows methods that people ask about. The result is from the runtime of Funicular 0.6.0:
+
+| Area | Works | Does not exist |
+|---|---|---|
+| String | `sub`, `gsub` (with a String, a Regexp or a block), `format`, `ljust`, `start_with?`, `match`, `split` | `unicode_normalize`, `scan` |
+| Array and Enumerable | `max`, `min`, `max_by`, `min_by`, `tally`, `partition`, `each_with_object`, and the methods in the paragraph above | |
+| Numbers | `Float#round(2)`, `Integer#digits` | |
+| Time | `Time.now`, `Time#strftime` | |
+| Encoding | `Base64.encode64`, `JSON.parse`, `JSON.generate` | |
+
+For a method that is not in the table, try it in the browser console of a development page, or in a component test.
+
+**`Float#to_s` keeps the fraction.** `320.0.to_s` is `"320.0"`, as in CRuby. JavaScript shows the same number as `320`. A JSON number without a fraction is an Integer in Ruby, and a JSON number such as `320.0` is a Float. To show a Float as a whole number, convert it: `value.to_i.to_s`, or `format("%.0f", value)`.
+
+**No `unicode_normalize`.** Normalize on the server, or call the JavaScript method through a function that you define one time:
+
+```ruby
+# app/funicular/initializer.rb
+JS.global.eval("globalThis.nfkc = function (s) { return s.normalize('NFKC'); }")
+
+# in a component or a model
+key = JS.global.nfkc(text).to_s
+```
+
+**The length of a String.** The runtime of Funicular 0.5 has a limit of 1 MiB for one String. A longer String raises `ArgumentError: string too long`, and a response body over the limit stops the application. The runtime of Funicular 0.6.0 has no such limit.
+
 ActiveSupport methods do not exist. Use the plain Ruby form:
 
 | ActiveSupport | Plain Ruby |

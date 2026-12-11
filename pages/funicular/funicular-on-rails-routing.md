@@ -94,6 +94,45 @@ routes.edit_post_path(post)  # => "/posts/456/edit"  (post responds to #id)
 routes.settings_path         # => "/settings"
 ```
 
+A Hash as the last argument is the query string (Funicular 0.6.0 or later):
+
+```ruby
+routes.drawings_path(open: 2)         # => "/drawings?open=2"
+routes.drawing_path(1, tab: "bom")    # => "/drawings/1?tab=bom"
+routes.posts_path(ids: [1, 2])        # => "/posts?ids%5B%5D=1&ids%5B%5D=2"  (ids[]=1&ids[]=2)
+```
+
+### Query strings
+
+The query string of the address is part of the props of the page (Funicular 0.6.0 or later). `/drawings?open=2` gives `props[:open] == "2"`.
+
+- A value is a String. Convert it yourself: `props[:open].to_i`.
+- `ids[]=1&ids[]=2` gives an Array, and `f[status]=done` gives a Hash, as in Rails.
+- A value of the path wins over a query value with the same name. For `/posts/:id`, `/posts/3?id=9` gives `props[:id] == "3"`.
+
+A navigation that changes only the query keeps the page. The page keeps its instance and its state, and it renders with the new props. It does not run `component_mounted` again. To load data for the new query, compare the props in `component_updated`:
+
+```ruby
+class DrawingsComponent < Funicular::Component
+  def component_mounted
+    load_drawing
+  end
+
+  def component_updated(prev_props)
+    load_drawing unless prev_props[:open] == props[:open]
+  end
+
+  def load_drawing
+    return unless props[:open]
+    Drawing.find(props[:open]) { |drawing, error| patch(drawing: drawing) unless error }
+  end
+end
+```
+
+A navigation to another path makes a new page, as before.
+
+An earlier version does not put the query in the props, and it does not render for a navigation that changes only the query.
+
 ### Layouts
 
 Wrap routes in `router.layout(Component) { ... }` to share a frame between pages. A layout is a normal component. It renders the current page where it calls `outlet`. Layout blocks nest, and a route outside every block has no layout:
@@ -152,7 +191,9 @@ Notes:
 
 ```ruby
 Funicular.router.navigate('/dashboard')
-Funicular.router.current_path   # => "/users/123"
+Funicular.router.current_path       # => "/users/123"
+Funicular.router.current_search     # => "?tab=bom"   (Funicular 0.6.0 or later)
+Funicular.router.current_location   # => "/users/123?tab=bom"
 ```
 
 Use this after an async action, e.g. navigate once a login resolves.
@@ -167,6 +208,8 @@ Use this after an async action, e.g. navigate once a login resolves.
 | Server action | `link_to path, method: :delete`    | `<div>`   | HTTP request via Fetch API      |
 
 Navigation links are real anchors, so right-click / open-in-new-tab / copy-link work. Action links are intentionally not anchors --- they perform an HTTP request (`:get/:post/:put/:patch/:delete`) and are the semantically correct element for a server operation. CSRF tokens are attached automatically to non-GET requests (ensure `csrf_meta_tags` is in your layout).
+
+With Funicular 0.6.0 or later, `link_to` and `button_to` stop the propagation of their click. A link in a table row that has an `onclick` runs only the link. An `onclick:` that you pass to `link_to` runs before the navigation or the request. A listener on an ancestor that needs these clicks does not get them. An example is a listener on `document` that closes a menu. Pass `stop_propagation: false` to the link for that case.
 
 Customize how an action's response is handled by overriding `handle_link_response`:
 
