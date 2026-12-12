@@ -10,7 +10,7 @@ folder: funicular
 
 Funicular can render your components to HTML on the Rails server and then **hydrate** that markup in the browser. The same component classes run on both sides --- on the server under CRuby, in the browser under PicoRuby.wasm --- so you write each component once. The payoff is a fast, data-filled, SEO-friendly first paint for public pages, with the full SPA experience taking over after load.
 
-This is the one feature where Funicular code runs in your Rails process, so it ties together [Setup](/funicular-on-rails), [Components](/funicular-on-rails-components), and [Data Fetching](/funicular-on-rails-data).
+This is the one feature where Funicular code runs in your Rails process, so it ties together [Setup](/funicular-on-rails-setup), [Components](/funicular-on-rails-components), and [Data Fetching](/funicular-on-rails-data).
 
 ## How it works
 

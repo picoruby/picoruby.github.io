@@ -10,7 +10,7 @@ folder: funicular
 
 Funicular brings Rails-style `form_for` to the browser, with two-way binding and automatic inline error display. Pair it with `Funicular::Model` validations and your forms can validate **in the browser** with no server round-trip --- and reuse the very `validates` rules you already declared on your ActiveRecord models.
 
-Forms live in `app/funicular/components/`; models in `app/funicular/models/` (see [Setup](/funicular-on-rails)).
+Forms live in `app/funicular/components/`; models in `app/funicular/models/` (see [Setup](/funicular-on-rails-setup)).
 
 ## Tutorial: a signup form
 

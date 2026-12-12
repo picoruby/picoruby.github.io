@@ -10,7 +10,7 @@ folder: funicular
 
 Components are the building blocks of a Funicular UI. If you have used React, the model will feel familiar: a component is a class with a `render` method, some local **state**, and **props** passed in from its parent. This page walks through building components from scratch, then serves as a reference for the component API.
 
-Everything here lives under `app/funicular/components/` and is compiled into `app.mrb` --- see [Setup](/funicular-on-rails) if you have not wired that up yet.
+Everything here lives under `app/funicular/components/` and is compiled into `app.mrb` --- see [Setup](/funicular-on-rails-setup) if you have not wired that up yet.
 
 ## Tutorial: a counter, then a list
 

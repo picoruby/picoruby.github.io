@@ -10,7 +10,7 @@ folder: funicular
 
 Funicular ships a client-side router with a Rails-style DSL: named routes, URL parameters, constraints, and path helpers like `user_path(user)`. Navigation happens through the History API, so the browser back/forward buttons just work and there is no full-page reload. This page builds a small routed app, then documents the routing API.
 
-You define routes in `app/funicular/initializer.rb`, which is compiled and runs in the browser (see [Setup](/funicular-on-rails)).
+You define routes in `app/funicular/initializer.rb`, which is compiled and runs in the browser (see [Setup](/funicular-on-rails-setup)).
 
 ## Tutorial: routing a small app
 
