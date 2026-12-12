@@ -239,6 +239,13 @@ Prefer Models for standard CRUD; reach for `HTTP` only when there is no model.
 
 With Funicular 0.6.0 or later, an empty value is no error: `nil`, `false`, `""`, `[]` and `{}`. A record that has an attribute with the name `errors` and the value `[]` is a success. `error?` returns `true` or `false`. In an earlier version, such a record is a failure, because an empty Array is true in Ruby. Do not give an attribute of a resource the name `error` or `errors` if the application must run on an earlier version.
 
+**`error_message`.** With Funicular 0.6.0 or later, `error_message` returns a String each time `error?` is true:
+
+- The body has a message under `"error"` or `"errors"`: `error_message` returns that message.
+- The body has no message (an HTML error page, an empty body): `error_message` returns the status, for example `"HTTP 500"`.
+
+A Model callback receives the same String as its `error`, so `error` is not `nil` on a failure. In an earlier version, `error_message` returns `nil` in the second case, and the callback receives `(nil, nil)`. For the status code itself, use `Funicular::HTTP` and read `response.status`.
+
 **A multipart body.** `post`, `patch` and `put` take `form:` (Funicular 0.6.0 or later). Use it to send a file:
 
 ```ruby
