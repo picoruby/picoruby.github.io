@@ -43,7 +43,7 @@ Microcontroller programming framework.
 |picoruby-net-ntp| |✓|✓|
 |picoruby-net-websocket| |✓|✓|
 |picoruby-pwm|✓|✓|✓|
-|picoruby-rng|✓|✓|✓|
+|picoruby-random|✓|✓|✓|
 |picoruby-spi|✓|✓|✓|
 |picoruby-uart|✓|✓|✓|
 |picoruby-watchdog|✓|✓| |
