@@ -102,6 +102,32 @@ Note that the `fallback` proc builds its elements through an explicit `view` arg
 
 The default message shows the class and the message of the exception in development only (Funicular 0.6.0 or later).
 
+#### What a boundary catches
+
+A boundary catches these exceptions of the components in its block (Funicular 0.6.0 or later):
+
+- an exception of a render, also when a `patch` of a component in the block starts the render
+- an exception of `component_mounted`
+- an exception of `component_updated`
+
+The boundary puts the fallback in the place of its whole block. A `patch` that fails this way returns to its caller and does not raise.
+
+A boundary does not catch these exceptions:
+
+- an exception of an event handler
+- an exception of a callback that does not render (for example, the block of an HTTP request)
+
+Use `rescue` in the handler or the callback for these.
+
+The console gets each exception that a boundary catches (`console.error`), in every environment. The line is the same as without a boundary: `[Funicular] Chart (render) raised ArgumentError: ...`. Use `on_error` only to send the exception to another place.
+
+#### How the block comes back
+
+The fallback stays until one of these events:
+
+- The parent of the boundary renders again with a changed block. The parent then makes a new boundary.
+- Your code calls `reset` on the boundary.
+
 ### The error page of the router
 
 A page that raises in its render or its mount does not leave an empty screen (Funicular 0.6.0 or later). The router puts an error page in the place of the page. The layouts stay, so the navigation works.
