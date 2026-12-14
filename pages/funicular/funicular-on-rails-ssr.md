@@ -128,9 +128,11 @@ An exception of a component goes to the caller of `Funicular::SSR.render`. The c
 - The other parts of the page are in the HTML.
 - The standard error (the log of the server) gets the exception: `[Funicular] Chart (render) raised ArgumentError: ...`.
 
-The browser then renders the same block. If the component raises there too, the router drops the server markup and mounts the page. The boundary shows its fallback again.
+The browser then renders the same block. If the component raises there too, the hydrate fails. The router drops the server markup and mounts the page, and the boundary shows its fallback again. The console of the browser gets the exception two times: one line for the hydrate, one line for the mount.
 
-See [Styling & Advanced](/funicular-on-rails-styling) for what a boundary catches.
+A hydrate without a router (`Funicular.start` with a component class) does not mount the page again. The exception goes to the caller.
+
+See [Error boundaries](/funicular-on-rails-styling#error-boundaries) for what a boundary catches.
 
 ## Embedding a component in a plain ERB page
 
@@ -177,3 +179,4 @@ public blog:
 
 - `HomeController` calls `Funicular::SSR.render` for `/blog` and `/blog/:id`.
 - [`blog_index_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/blog_index_component.rb) and [`blog_post_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/blog_post_component.rb) render from injected state and fall back to fetching on mount, including the login-gated comment form.
+- [`error_ssr_demo_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/error_ssr_demo_component.rb) (`/error_demo/ssr`) is a server-rendered page with a widget in a `Funicular::ErrorBoundary`. With `?broken=1` the HTML of the server has the fallback of the boundary.

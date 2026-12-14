@@ -102,7 +102,7 @@ Note that the `fallback` proc builds its elements through an explicit `view` arg
 
 The default message shows the class and the message of the exception in development only (Funicular 0.6.0 or later).
 
-#### What a boundary catches
+### What a boundary catches
 
 A boundary catches these exceptions of the components in its block (Funicular 0.6.0 or later):
 
@@ -121,12 +121,36 @@ Use `rescue` in the handler or the callback for these.
 
 The console gets each exception that a boundary catches (`console.error`), in every environment. The line is the same as without a boundary: `[Funicular] Chart (render) raised ArgumentError: ...`. Use `on_error` only to send the exception to another place.
 
-#### How the block comes back
+A boundary also works when the server renders the page. See [Server-Side Rendering](/funicular-on-rails-ssr#an-exception-in-a-render-on-the-server).
 
-The fallback stays until one of these events:
+### How the block comes back
 
-- The parent of the boundary renders again with a changed block. The parent then makes a new boundary.
-- Your code calls `reset` on the boundary.
+The fallback stays while the parent renders the boundary with the same block. It goes when the parent renders the boundary with a changed block: the parent then makes a new boundary and new components in it.
+
+To give the user a retry, change a prop of a component in the block. The `patch` in the fallback is the `patch` of the parent, because the parent writes the lambda:
+
+```ruby
+class DashboardComponent < Funicular::Component
+  def initialize_state
+    { attempt: 1 }
+  end
+
+  def render
+    component(Funicular::ErrorBoundary,
+      fallback: ->(view, error) {
+        view.div do
+          view.p { "The chart did not load." }
+          view.button(onclick: -> { patch(attempt: state[:attempt] + 1) }) { "Try again" }
+        end
+      }
+    ) do
+      component(ChartComponent, attempt: state[:attempt])
+    end
+  end
+end
+```
+
+A `patch` of the parent that does not change the block keeps the fallback.
 
 ### The error page of the router
 
@@ -283,5 +307,7 @@ type  = @file[:type].to_s        # the MIME type
 [funicular-demo](https://github.com/hasumikin/funicular-demo):
 
 - Every component uses the `styles` DSL with Tailwind classes.
+- [`error_boundary_demo_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/error_boundary_demo_component.rb) (`/error_demo/boundary`) has a widget that raises in a `Funicular::ErrorBoundary`, with a "Try again" button in the fallback.
+- [`error_demo_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/error_demo_component.rb) (`/error_demo`) opens pages that raise in their render, to show the error page of the router.
 - [`chat_components/message_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/chat_components/message_component.rb) animates messages in and out with `add_via` / `remove_via`.
 - [`settings_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/settings_component.rb) uploads an avatar with `Funicular::FileUpload` (including a FormData submission).
