@@ -257,6 +257,18 @@ To compile by hand:
 bin/rails funicular:compile
 ```
 
+**When the sources do not compile.** A page with `picoruby_include_tag` raises `Funicular::CompileError`, and the error page of Rails shows what the compiler wrote:
+
+```
+Funicular::CompileError in Tasks#index
+
+app.mrb did not compile. Fix the source and reload.
+
+app/funicular/components/schedule_cell.rb:42:7: unexpected 'end'
+```
+
+The middleware compiles a failed set of sources one time. It compiles again when a source file changes. A page without the tag and an API response are not concerned. This applies to Funicular 0.6.0 or later, in development only.
+
 ### Production
 
 `bin/rails assets:precompile` runs `funicular:compile` first, producing bytecode **without** debug symbols (smaller output). Propshaft then fingerprints `app.mrb`, and `asset_path('app.mrb')` resolves to the digested URL for cache busting.

@@ -100,6 +100,52 @@ Note that the `fallback` proc builds its elements through an explicit `view` arg
 
 `fallback` receives the error; `on_error` receives `(error, info)` for logging or reporting. With no `fallback`, a default styled error message is shown. Give users a recovery action (retry, go home) in the fallback.
 
+The default message shows the class and the message of the exception in development only (Funicular 0.6.0 or later).
+
+### The error page of the router
+
+A page that raises in its render or its mount does not leave an empty screen (Funicular 0.6.0 or later). The router puts an error page in the place of the page. The layouts stay, so the navigation works.
+
+Without a setting, the router uses `Funicular::ErrorPage`:
+
+- In development, it shows the exception, the component it came up in, and a Retry button.
+- In the other environments, it shows `Something went wrong.` and a Reload button.
+
+The exception is on the console (`console.error`) in every environment.
+
+Set a component of your own with `router.error_page`:
+
+```ruby
+Funicular.start(container: "app") do |router|
+  router.error_page(ErrorPage)
+  router.layout(AppLayout) do
+    router.get("/schedule", to: SchedulePage)
+  end
+end
+
+class ErrorPage < Funicular::Component
+  def render
+    div(class: "error-page") do
+      p { "This page did not load." }
+      button(onclick: props[:retry]) { "Try again" }
+    end
+  end
+end
+```
+
+The component gets these props:
+
+| Prop       | Value                                                                  |
+|------------|------------------------------------------------------------------------|
+| `error`    | The exception                                                          |
+| `place`    | The component and the phase, such as `"CellPicker (render)"`, or `nil` |
+| `location` | The path with its query                                                |
+| `retry`    | A Proc that mounts the page again                                      |
+
+The error page is a component, so it uses bareword tags. A navigation to another page removes it.
+
+The router catches the exceptions of the first render and the mount of a page. It does not catch an exception of an event handler, of a later update, or of a layout. Use `Funicular::ErrorBoundary` for a part of a page.
+
 ## Enter / leave transitions
 
 `add_via` and `remove_via` animate elements in and out using native CSS transitions. Give the element an `id`, render it in its "from" classes, and call the helper:
