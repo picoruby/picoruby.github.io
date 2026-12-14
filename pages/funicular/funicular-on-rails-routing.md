@@ -187,6 +187,60 @@ Notes:
 - A page under a layout can redirect from `component_mounted` in the usual way. With Funicular 0.6.0 or later, the router keeps the mounted chain for such a redirect, as for any other navigation. An earlier version remounts the chain when the redirect arrives during a layout re-render.
 - Server-side rendering renders the page without its layouts, and the client does not hydrate into a layout. See [SSR & Hydration](/funicular-on-rails-ssr#current-limitations-v1).
 
+### A path that no route matches
+
+The router shows a not-found page for a path that no route matches (Funicular 0.6.0 or later). The console gets one line, as an error:
+
+```
+[Funicular] No route matches /postz
+```
+
+An earlier version does nothing for such a path. A direct visit leaves an empty screen. A navigation from a page changes the URL and keeps the old page.
+
+Without a setting, the router uses `Funicular::NotFoundPage`, with no layout:
+
+- In development, it shows the path and the list of the routes.
+- In the other environments, it shows `Page not found.`
+
+Set a page of your own with `router.not_found`:
+
+```ruby
+Funicular.start(container: 'app') do |router|
+  router.layout(AppLayout) do
+    router.get('/posts', to: PostListComponent, as: 'posts')
+    router.not_found(NotFoundPage)   # under AppLayout
+  end
+  router.set_default('/posts')
+end
+
+class NotFoundPage < Funicular::Component
+  def render
+    div do
+      p { "#{props[:location]} is not a page of this application." }
+      link_to routes.posts_path, navigate: true do
+        span { "Back to the posts" }
+      end
+    end
+  end
+end
+```
+
+The place of the call decides the layouts. A path with no route belongs to no layout block, so the router cannot find the layouts in another way.
+
+| Place of `router.not_found`         | Layouts of the not-found page |
+|-------------------------------------|-------------------------------|
+| Inside a `router.layout` block      | The layouts of that block     |
+| Outside every `router.layout` block | None                          |
+
+The page gets one prop, `location`: the path with its query.
+
+Notes:
+
+- The URL stays as the user gave it. The Back button of the browser goes to the page before.
+- The response of the server is still HTTP 200, because the Rails catch-all route renders the host page for any path. The router finds the missing route in the browser.
+- `router.set_default` is for the path `/` only. The router does not use it for a path with no route.
+- An exception of the not-found page goes to the error page of the router. See [Error boundaries](/funicular-on-rails-styling#error-boundaries).
+
 ### Programmatic navigation
 
 ```ruby
