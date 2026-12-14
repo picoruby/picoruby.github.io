@@ -118,6 +118,20 @@ The SSR markup lives inside `#app`, so page-level SEO tags are plain Rails: set 
 
 Before hydrating, Funicular checks that the root tag of the freshly built VDOM matches the server-rendered element. If they disagree (nondeterministic render, stale state), it logs a warning in development, then recovers by rendering a fresh DOM subtree and swapping it in --- the page stays usable; only first-paint reuse is lost for that subtree.
 
+## An exception in a render on the server
+
+An exception of a component goes to the caller of `Funicular::SSR.render`. The controller raises, and Rails gives its error response.
+
+`Funicular::ErrorBoundary` works on the server as in the browser (Funicular 0.6.0 or later). An exception of a component in its block does not stop the page:
+
+- The HTML has the fallback of the boundary in the place of its block.
+- The other parts of the page are in the HTML.
+- The standard error (the log of the server) gets the exception: `[Funicular] Chart (render) raised ArgumentError: ...`.
+
+The browser then renders the same block. If the component raises there too, the router drops the server markup and mounts the page. The boundary shows its fallback again.
+
+See [Styling & Advanced](/funicular-on-rails-styling) for what a boundary catches.
+
 ## Embedding a component in a plain ERB page
 
 Not every page wants to be a SPA. A checkout flow, say, may stay plain
