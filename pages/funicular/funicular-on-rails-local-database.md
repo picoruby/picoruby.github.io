@@ -568,10 +568,10 @@ Rails side (`Funicular.configure`), not here.
 
 ## Relationship to Stores
 
-The local database supersedes the Store layer
-([Stores & Realtime](/funicular-on-rails-stores)). Store remains available
-and unchanged for now, but no new features will build on it; new code
-should use models and `watch`.
+The Store layer ([Stores & Realtime](/funicular-on-rails-stores)) is
+deprecated since Funicular 0.6.0, and a later release removes it. Use a
+`storage :local` model instead. The Stores page has a table that maps each
+Store feature to its replacement.
 
 ## Further reading
 

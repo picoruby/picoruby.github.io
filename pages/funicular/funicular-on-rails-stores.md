@@ -15,10 +15,13 @@ Two related capabilities live here because they are so often used together:
 
 A chat feature is the canonical example: messages arrive over Cable, and a Store caches them so a returning user sees history instantly.
 
-> **Note**: for structured client-side data, the
-> [Local Database (SQLite)](/funicular-on-rails-local-database) supersedes
-> the Store layer. Store remains available and unchanged, but no new
-> features will build on it; new code should prefer models and `watch`.
+> **Deprecated**: `Funicular::Store` is deprecated since Funicular 0.6.0.
+> It still works, and a later release removes it. Do not use it in new
+> code. Store keys have no user namespace, so the data of one user stays
+> for the next user unless the app clears it. Use a `storage :local` model
+> of the [Local Database (SQLite)](/funicular-on-rails-local-database)
+> instead. See [Moving from Store](#moving-from-store) below. The Cable
+> part of this page is not deprecated.
 
 ## Tutorial: realtime with Cable
 
@@ -194,10 +197,48 @@ Funicular::Store.dispatch(:logout)   # clears every store registered for :logout
 
 Pass a block to `cleared_on` to override the default full wipe with custom logic.
 
+## Moving from Store
+
+| Store feature                       | Use instead |
+|-------------------------------------|---|
+| `Singleton` / `Collection`, `scope` | A `storage :local` model. The scope keys become columns. |
+| `on_change`                         | `watch`, or `Model.on_change`. |
+| `cleared_on` / `dispatch`           | Namespaces separate users. `Funicular::DB.wipe` clears all. |
+| `expires_in`                        | A timestamp column, and `where("updated_at < ?", cutoff).delete_all`. |
+| `subscribes_to`                     | A `Funicular::Cable` subscription in the component. |
+
+The draft store of the tutorial above becomes this model:
+
+```ruby
+# app/funicular/models/draft.rb
+class Draft < Funicular::Model
+  storage :local do
+    migrate 1 do |t|
+      t.integer :channel_id, null: false
+      t.text :body
+      t.timestamps
+      t.index :channel_id
+    end
+  end
+end
+
+Draft.local.find_by(channel_id: 1)          # read
+Draft.create(channel_id: 1, body: "hello")  # write
+```
+
+For a few values without the local database, use `IndexedDB::KVS`
+directly (`IndexedDB::KVS.open("prefs")["theme"] = "dark"`). It does not
+separate users: the app must do that.
+
+Funicular has no declarative replacement for `subscribes_to`. The handler
+of a Cable subscription writes component state or a `storage :local`
+model, as in the Cable tutorial above. If you need a declarative
+replacement, open an issue.
+
 ## In the demo
 
 [funicular-demo](https://github.com/hasumikin/funicular-demo):
 
-- [`stores/draft_store.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/stores/draft_store.rb) persists unsent message drafts in IndexedDB.
+- [`models/draft.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/models/draft.rb) keeps unsent message drafts in a `storage :local` model. It was a Store before.
 - [`chat_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/chat_component.rb) creates a `Funicular::Cable` consumer and subscribes to `ChatChannel`.
-- [`chat_components/message_input_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/chat_components/message_input_component.rb) reads and writes the draft store as the user types.
+- [`chat_components/message_input_component.rb`](https://github.com/hasumikin/funicular-demo/blob/master/app/funicular/components/chat_components/message_input_component.rb) reads and writes the drafts as the user types.
