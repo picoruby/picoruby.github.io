@@ -510,6 +510,45 @@ requests persistent storage (`navigator.storage.persist()`); opt out with
 snapshot right now (rarely needed), and persistence failures are logged and
 reported through `config.on_persist_error`.
 
+A page of plain HTTP on a host other than `localhost` does not persist at
+all. The browser gives the Web Locks API only to a secure context, and
+the page runs `volatile` without it. Use HTTPS or `localhost` to test
+persistence. See [Checking the replica in the browser](#checking-the-replica-in-the-browser).
+
+### `config.replica_version`: drop every replica one time
+
+Some changes make the rows of a replica unfit and leave the schema as it
+is. Examples:
+
+- A wrong `ETag` kept old values in the replicas.
+- A column keeps its name and its type, and its meaning changes.
+- Rows that no path lists accumulate.
+
+Set `config.replica_version` on the Rails side for these cases:
+
+```ruby
+# config/initializers/funicular.rb
+Funicular.configure do |config|
+  config.replica_version = "2026-12-15"
+end
+```
+
+Change the value, and each client rebuilds its replica empty one time, at
+its next boot. The value is a String or an Integer. The client compares it
+for equality only, so an earlier value has the same effect as a new one.
+The default is `nil`.
+
+The `storage :local` data stays. Do not change `application_id` to drop a
+replica: that also hides the local data of each user.
+
+The client reads the value at its boot only. A tab that stays open keeps
+its replica until a reload. During a rolling deploy, a reload can rebuild
+the replica more than one time. The only cost is an empty first paint.
+
+`replica_version` does not erase data for security. An open tab and the
+snapshot in IndexedDB keep the rows until the next boot. Use `wipe` for
+that (see "Logout" below).
+
 ### Multiple tabs: one writer per namespace
 
 Two tabs snapshotting the same name would silently overwrite each other, so
@@ -571,6 +610,132 @@ Give the params only when the page holds every row that `all(params)`
 answers. Do not pass an initial empty Array as a response: `absorb` then
 removes the rows of that path. Without params, `absorb` only writes the rows.
 
+## Checking the replica in the browser
+
+A replica is easy to misread in DevTools. The page looks the same when the
+replica works and when it does not: the fetch fills the list a moment later
+in both cases. Use the checks below to know which case you see.
+
+### 1. Make sure that the page persists
+
+The page must be a secure context. The browser gives the Web Locks API only
+to HTTPS and to `localhost`, and the framework does not persist without it.
+A page such as `http://192.168.1.20:3000` runs `volatile`: everything works,
+and each reload starts with an empty replica.
+
+- Open the app as `http://localhost:3000`, or use HTTPS.
+- From another machine, forward the port: `ssh -L 3000:localhost:3000 <host>`.
+- A phone or a tablet on the LAN needs HTTPS.
+
+Type this in the console. The answer must be `true`:
+
+```js
+window.isSecureContext
+```
+
+With Funicular 0.6.0 or later, a volatile page says so in the console:
+
+```
+[Funicular] the Web Locks API is unavailable; this page runs volatile ...
+[Funicular] persistent storage is unavailable; this page runs volatile ...
+```
+
+The first line is about the secure context. The second line is about
+IndexedDB, for example in a private window. In the REPL of the DevTools
+extension (see [Debugging](/funicular-on-rails-debugging)),
+`Funicular::DB.durability` gives the state of the tab:
+
+| State                | Meaning                                                  |
+|----------------------|----------------------------------------------------------|
+| `:persistent_writer` | This tab saves the snapshots.                            |
+| `:persistent_reader` | Another tab is the writer. This tab restores, but does not save. |
+| `:volatile`          | Nothing persists.                                        |
+
+The snapshots are in IndexedDB: **Application** > **IndexedDB** >
+`funicular` > `kv`. The keys start with `funicular:snapshot:replica:` and
+`funicular:snapshot:local:`.
+
+### 2. Wait for the snapshot before a reload
+
+The framework saves the replica about 5 seconds after the last change, and
+when the tab goes to the background. A reload inside those 5 seconds
+restores the snapshot before the change. Wait about 10 seconds after a
+fetch, then reload.
+
+### 3. Read the Network tab with the cache off
+
+The browser has an HTTP cache of its own. When the framework sends a GET
+without `If-None-Match`, the browser can add that header itself. The server
+answers 304, the Network tab shows 304, and the browser gives the cached
+body to the framework as a 200. So a 304 in the Network tab does not tell
+that the replica answered.
+
+Select **Disable cache** in the Network tab. Then the only `If-None-Match`
+is the one of the framework:
+
+| Status of the GET | Meaning                                                    |
+|-------------------|------------------------------------------------------------|
+| 304               | The replica has the `ETag` of this path, and it answered.  |
+| 200               | The replica had no `ETag` of this path: a first fetch, a rebuilt replica, or a write that ended the `ETag`. |
+
+The console gives the same answer without that setting. In development,
+this line shows only when the framework itself got the 304:
+
+```
+[Funicular::HTTP] GET /posts 304 -> replica
+```
+
+### 4. See the first paint of the replica
+
+On a fast server the answer arrives before you can see the replica rows.
+Make the server slow for a moment:
+
+```ruby
+def index
+  sleep 5 # for this check only
+  posts = Post.published
+  render json: posts.map { |p| post_json(p) } if stale?(posts)
+end
+```
+
+Reload the page. With a replica, the list shows at once and the request is
+pending for 5 seconds. Without a replica, the list is empty for 5 seconds.
+
+### 5. Check a row that the server deleted
+
+1. Open the page, and wait about 10 seconds.
+2. Delete a row on the server, for example with `bin/rails runner`.
+3. Reload the page, with the slow action of step 4.
+
+The deleted row shows for 5 seconds, from the replica. Then the answer
+arrives, and the row leaves the list. Reload again: the row does not show
+at all, because the snapshot does not have it now.
+
+In the same way, check what your page does when the user clicks such a row
+during those 5 seconds. The page must be correct after the answer arrives.
+
+### 6. Check `config.replica_version`
+
+Rails reads an initializer only when the server starts. Restart the server
+after you change the value.
+
+1. Select **Disable cache**. Reload, and confirm a 304.
+2. Change `config.replica_version`, and restart the server.
+3. Reload. The script tag of PicoRuby has `data-funicular-replica-version`
+   with the new value, and the GET answers 200.
+4. Reload again. The GET answers 304: the rebuild happens one time.
+
+### When the result is not what you expect
+
+| What you see                                   | Probable cause                                  |
+|------------------------------------------------|-------------------------------------------------|
+| The replica is empty after each reload         | The page is not a secure context, or the reload came before the snapshot. |
+| A 304 after a rebuild of the replica           | The HTTP cache of the browser. Select **Disable cache**. |
+| A deleted row stays after the fetch            | The `ETag` of the server did not change (see [Conditional GET](#conditional-get-the-replica-as-an-http-cache)), or the app does not fetch that path again. |
+| A value stays old after a 304                  | The `ETag` does not cover every source of the response. |
+| A new `replica_version` has no effect          | The server did not restart, or the tab was not reloaded. |
+| A second tab does not keep its changes         | That tab is a `persistent_reader`. Close the other tabs and reload. |
+
 ## Configuration reference
 
 Runtime DB hooks and tuning are optional, in
@@ -587,8 +752,8 @@ Funicular::DB.configure do
 end
 ```
 
-The application/user namespace and session epoch are configured on the
-Rails side (`Funicular.configure`), not here.
+The application/user namespace, the session epoch and `replica_version`
+are configured on the Rails side (`Funicular.configure`), not here.
 
 ## Limitations (v1)
 

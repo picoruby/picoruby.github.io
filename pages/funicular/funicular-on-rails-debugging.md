@@ -114,6 +114,12 @@ When execution reaches it, the prompt becomes `irb(debug):NNN>` and these comman
 When Funicular runs in debug mode (the case under the development debug build), a **Components** panel appears next to the REPL showing the live component tree.
 Click any component to inspect its `@state`, `@props`, child components, and event listeners --- useful for confirming that `patch` produced the state you expect.
 
+## The local database
+
+A replica is easy to misread in DevTools: a page of plain HTTP does not
+persist, and the HTTP cache of the browser shows a 304 of its own.
+See [Checking the replica in the browser](/funicular-on-rails-local-database#checking-the-replica-in-the-browser).
+
 ## In the demo
 
 [funicular-demo](https://github.com/hasumikin/funicular-demo) runs the debug build in development, so you can open the PicoRuby DevTools panel against it, drop a `binding.irb` into any component under
