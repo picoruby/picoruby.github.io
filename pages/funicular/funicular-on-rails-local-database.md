@@ -391,6 +391,24 @@ def show
 end
 ```
 
+The replica trusts a 304: it keeps the rows that it holds. An `ETag` from
+`stale?` must thus change with every change of the response. The `ETag` of
+a relation changes with the count and the newest `updated_at` of its rows,
+so it sees a deleted row. It does not see a value that the JSON takes from
+another record. Add that record to the `ETag`:
+
+```ruby
+# The JSON of a comment holds the display name of its author.
+def index
+  comments = @post.comments.includes(:user)
+  authors = User.where(id: @post.comments.select(:user_id))
+  render json: comments.map { |c| comment_json(c) } if stale?(etag: [comments, authors])
+end
+```
+
+If you cannot name every source of the response, do not call `stale?`.
+`Rack::ETag` computes the `ETag` from the body, so it is always correct.
+
 A response with `Cache-Control: no-store` is never remembered. Ephemeral
 models and apps without the local database keep the unconditional GET.
 When a representation depends on who is asking, add `etag { current_user&.id }`
@@ -402,6 +420,14 @@ to the controller so two users never share an ETag.
 - Declare `storage :ephemeral` for that model. It has no replica rows.
 
 **A 304 and the shared row.** A 304 is answered from the rows, and another response can write a row in the meantime: another path, a `create` or an `update`. With Funicular 0.6.0 or later, a write that puts another value where the row had one ends every remembered `ETag` of that table. The next GET of each path is unconditional and gets the body. A `NULL` that gets a value does not end them. An earlier version answers the 304 with what the other response wrote.
+
+**Rows that the server deleted.** The server can delete a row in a way that the page does not see: another user, a job, or a `destroy` whose result a crash lost. With Funicular 0.6.0 or later, a fetch removes such a row from the replica:
+
+- Each path remembers the ids that its last response listed. A row that the path listed before and does not list now leaves the replica, unless another path of the table still lists it.
+- A `404` or a `410` on `find`, `reload` or `update` removes that row. On `all`, it removes the rows that the path listed.
+- A row of `create` joins the list of the POST path when the app fetched that path before. The next `all` of that path is an unconditional GET.
+
+The framework never fetches on its own, so your fetch is what finds a deleted row. Fetch the path again when the page mounts, and a `watch` shows the result. The rows of a path that the app does not fetch again stay in the replica. The first boot after the upgrade to this version rebuilds the replica empty one time.
 
 > **Breaking change vs Funicular <= 0.4**: every REST callback is now
 > uniformly `(result, error)`. `update` and `destroy` used to yield
@@ -531,6 +557,19 @@ fetched collection would (one transaction, one change event), so a `watch`
 or `on_change` started right after reads the server-rendered rows instead
 of an empty table. The rows must carry the attributes the replica columns
 expect (`id` included). `absorb` is a no-op without a replica.
+
+`absorb` also accepts the params of `all`. The rows are then the response of
+that path, so a row that the path listed before and does not list now leaves
+the replica. An empty Hash names the index without params.
+
+```ruby
+Comment.absorb(state[:comments], post_id: post_id)
+Post.absorb(state[:posts], {})
+```
+
+Give the params only when the page holds every row that `all(params)`
+answers. Do not pass an initial empty Array as a response: `absorb` then
+removes the rows of that path. Without params, `absorb` only writes the rows.
 
 ## Configuration reference
 
