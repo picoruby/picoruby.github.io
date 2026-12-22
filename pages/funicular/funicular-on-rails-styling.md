@@ -194,7 +194,12 @@ The component gets these props:
 
 The error page is a component, so it uses bareword tags. A navigation to another page removes it.
 
-The router catches the exceptions of the first render and the mount of a page. It does not catch an exception of an event handler, of a later update, or of a layout. Use `Funicular::ErrorBoundary` for a part of a page.
+The router catches the exceptions of the render and the hooks of a page and its components:
+
+- In the first render and the mount.
+- In a later update. A patch from an event handler, a timer, a Cable message or the callback of a request is an update too. Thus a page that loads its data and then renders gets the error page when that render raises.
+
+An `ErrorBoundary` in the page takes the exception first, and the rest of the page stays. The router does not catch an exception of the code of an event handler itself. A layout that raises in its mount stops the application. Use `Funicular::ErrorBoundary` for a part of a page.
 
 ## Enter / leave transitions
 
