@@ -188,9 +188,11 @@ The component gets these props:
 | Prop       | Value                                                                  |
 |------------|------------------------------------------------------------------------|
 | `error`    | The exception                                                          |
-| `place`    | The component and the phase, such as `"CellPicker (render)"`, or `nil` |
+| `place`    | The place that reported it, such as `"CellPicker (render)"`, or `nil`  |
 | `location` | The path with its query                                                |
 | `retry`    | A Proc that mounts the page again                                      |
+
+The `place` is the first place that reported the exception. The code of the callback of a request gives `"the callback of GET /api/tasks"`, also when `component_mounted` waits for that request.
 
 The error page is a component, so it uses bareword tags. A navigation to another page removes it.
 
